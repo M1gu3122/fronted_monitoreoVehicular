@@ -26,6 +26,7 @@
 	import {
 		obtenerUsuarios,
 		obtenerUsuarioPorId,
+		desactivarUsuarioPorId,
 		crearUsuario,
 		actualizarUsuario
 	} from '#lib/services/api_usuarios.js';
@@ -57,7 +58,7 @@
 	let contrasena = '';
 	let idRol = '';
 	let estado = true;
-	let contrasenaHashActual = '';
+	let idRolOriginal = '';
 
 
  let modulos = [];
@@ -354,7 +355,7 @@
 		contrasena = '';
 		idRol = '';
 		estado = true;
-		contrasenaHashActual = '';
+		idRolOriginal = '';
 	}
 
 	function abrirCreacion() {
@@ -387,7 +388,7 @@
 			contrasena = '';
 			idRol = usuario.id_rol === null || usuario.id_rol === undefined ? '' : String(usuario.id_rol);
 			estado = usuario.estado;
-			contrasenaHashActual = usuario.contrasena_hash || '';
+			idRolOriginal = idRol;
 			
 		
   } catch {
@@ -444,14 +445,7 @@
 		mensajeError = '';
 
 		try {
-			const actual = await obtenerUsuarioPorId(usuario.id_usuario);
-			await actualizarUsuario(actual.id_usuario, {
-				nombre: actual.nombre,
-				correo: actual.correo,
-				contrasena_hash: '',
-				estado: false,
-				id_rol: actual.id_rol
-			});
+			await desactivarUsuarioPorId(usuario.id_usuario);
 
 			mensajeExito = 'Usuario desactivado correctamente.';
 
@@ -703,8 +697,8 @@
 							<label class="form-label" for="usuario-rol">Rol</label>
 							<select id="usuario-rol" class="form-select" bind:value={idRol} required data-campo-api="id_rol">
 								<option value="" disabled>Seleccione un rol</option>
-								{#each roles as rol (rol.id_rol)}
-									<option value={String(rol.id_rol)}>{rol.nombre}</option>
+								{#each roles.filter((rol) => rol.estado || String(rol.id_rol) === idRolOriginal) as rol (rol.id_rol)}
+									<option value={String(rol.id_rol)}>{rol.nombre}{rol.estado ? '' : ' (inactivo)'}</option>
 								{/each}
 							</select>
 						</div>

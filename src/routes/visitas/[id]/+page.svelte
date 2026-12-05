@@ -1,4 +1,5 @@
 <script>
+ import { estadoVisita } from '#lib/estadoVisita.js';
  import { onMount } from 'svelte';
  import { page } from '$app/state';
  import { afterNavigate } from '$app/navigation';
@@ -45,7 +46,7 @@
  }
 
  function mostrarDuracion() {
-  if (!visita?.fecha_salida) return 'En curso';
+  if (!visita?.fecha_salida) return 'Sin salida registrada';
   const minutos = (new Date(visita.fecha_salida) - new Date(visita.fecha_entrada)) / 60000;
   return Number.isFinite(minutos) && minutos >= 0 ? minutos.toFixed(1) + ' min' : 'No disponible';
  }
@@ -69,7 +70,7 @@
  <button class="btn btn-quiet" type="button" on:click={() => cargarVisita()}>Reintentar</button>
 {:else if visita}
  <section class="panel">
-  <div class="panel__head"><h3>Resumen de la estancia</h3><StatusPill tone={visita.estado ? 'ok' : 'neutral'} label={visita.estado ? 'Activa' : 'Inactiva'} /></div>
+  <div class="panel__head"><h3>Resumen de la estancia</h3><StatusPill tone={estadoVisita(visita) === 'En curso' ? 'ok' : 'neutral'} label={estadoVisita(visita)} /></div>
   <div class="panel__body">
    <dl class="definition-grid">
     <div><dt>ID de visita</dt><dd>{visita.id_visita}</dd></div>

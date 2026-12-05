@@ -40,6 +40,8 @@
 	let color = '';
 	let fechaRegistro = '';
 	let idTipo = '';
+	let idTipoOriginal = '';
+	let tieneVisitas = false;
 	let estado = true;
 
 	$: vehiculosFiltrados = vehiculos.filter((vehiculo) => {
@@ -178,6 +180,8 @@
 		color = '';
 		fechaRegistro = '';
 		idTipo = '';
+		idTipoOriginal = '';
+		tieneVisitas = false;
 		estado = true;
 	}
 
@@ -207,6 +211,8 @@
 
 			idEditando = vehiculo.id_vehiculo;
 			placa = vehiculo.placa;
+			tieneVisitas = vehiculo.tiene_visitas === true;
+			idTipoOriginal = String(vehiculo.id_tipo);
 			marca = vehiculo.marca;
 			modelo = vehiculo.modelo;
 			color = vehiculo.color;
@@ -234,7 +240,7 @@
 
 		const esEdicion = idEditando !== null;
 		const datos = {
-			placa: placa.trim(),
+			placa: tieneVisitas ? placa : placa.trim().toUpperCase(),
 			marca: marca.trim(),
 			modelo: modelo.trim(),
 			color: color.trim(),
@@ -266,12 +272,8 @@
 		}
 	}
 
-	async function borrarVehiculo(vehiculo) {
-  if (vehiculo.tiene_visitas !== false) {
-   mensajeError = vehiculo.tiene_visitas ? 'No puedes eliminar este vehículo porque tiene visitas asociadas.' : 'No se pudo comprobar si el vehículo tiene visitas. Vuelve a abrir el módulo e inténtalo de nuevo.';
-   return;
-  }
-		const seguro = await confirmarAccion('¿Deseas eliminar el vehículo con placa "' + vehiculo.placa + '"?', 'Eliminar');
+	async function desactivarVehiculo(vehiculo) {
+		const seguro = await confirmarAccion('¿Deseas desactivar el vehículo con placa "' + vehiculo.placa + '"?', 'Desactivar');
 
 		if (!seguro) {
 			return;
@@ -282,7 +284,7 @@
 
 		try {
 			const respuesta = await eliminarVehiculo(vehiculo.id_vehiculo);
-			mensajeExito = (respuesta && respuesta.mensaje) || 'Vehículo eliminado correctamente.';
+			mensajeExito = (respuesta && respuesta.mensaje) || 'Vehículo desactivado correctamente.';
 
 			if (idEditando === vehiculo.id_vehiculo) {
 				cancelarFormulario();
@@ -290,7 +292,7 @@
 
 			await cargarVehiculos();
 		} catch (error) {
-			mensajeError = 'No se pudo eliminar el vehículo: ' + error.message;
+			mensajeError = 'No se pudo desactivar el vehículo: ' + error.message;
 		}
 	}
 
@@ -471,14 +473,12 @@
 												title="Editar vehículo"
 												data-edicion on:click={() => prepararEdicion(vehiculo.id_vehiculo)}
 											 aria-label={'Editar vehículo ' + vehiculo.placa}><Icon name="edit" size={16} /></button>
-											<button
+											{#if vehiculo.estado}<button
 												class="btn btn-quiet-danger btn-icon accion-registro"
 												type="button"
-												title={vehiculo.tiene_visitas ? 'No se puede eliminar: tiene visitas asociadas' : vehiculo.tiene_visitas === false ? 'Eliminar vehículo' : 'No se ha podido comprobar si tiene visitas'}
-            disabled={vehiculo.tiene_visitas !== false}
-            aria-describedby={vehiculo.tiene_visitas !== false ? 'motivo-eliminar-' + vehiculo.id_vehiculo : undefined}
-												data-edicion on:click={() => borrarVehiculo(vehiculo)}
-											 aria-label={'Eliminar vehículo ' + vehiculo.placa}><Icon name="trash" size={16} /></button>{#if vehiculo.tiene_visitas !== false}<span data-edicion class="motivo-eliminar" id={'motivo-eliminar-' + vehiculo.id_vehiculo}>{vehiculo.tiene_visitas ? 'Tiene visitas asociadas' : 'Visitas sin verificar'}</span>{/if}
+												title="Desactivar vehículo"
+												data-edicion on:click={() => desactivarVehiculo(vehiculo)}
+											 aria-label={'Desactivar vehículo ' + vehiculo.placa}><Icon name="power" size={16} /></button>{/if}
 										</div>
 									</td>
 								</tr>
@@ -537,8 +537,11 @@
 							type="text"
 							autocomplete="off"
 							bind:value={placa}
+							maxlength="12"
+							readonly={tieneVisitas}
 							required
 						data-campo-api="placa" />
+						{#if tieneVisitas}<small class="text-faint">La placa está vinculada al historial de visitas.</small>{/if}
 					</div>
 
 					<div class="mb-3">
@@ -592,8 +595,8 @@
 						<label class="form-label" for="vehiculo-tipo">Tipo de vehículo</label>
 						<select id="vehiculo-tipo" class="form-select" bind:value={idTipo} required data-campo-api="id_tipo">
 							<option value="" disabled>Seleccione un tipo</option>
-							{#each tipos as tipo (tipo.id_tipo)}
-								<option value={String(tipo.id_tipo)}>{tipo.nombre}</option>
+							{#each tipos.filter((tipo) => tipo.estado !== false || String(tipo.id_tipo) === idTipoOriginal) as tipo (tipo.id_tipo)}
+								<option value={String(tipo.id_tipo)}>{tipo.nombre}{tipo.estado === false ? ' (inactivo)' : ''}</option>
 							{/each}
 						</select>
 					</div>

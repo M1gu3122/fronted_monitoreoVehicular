@@ -13,7 +13,8 @@
   obtenerActividadCamara,
 		obtenerCamaraPorId,
 		crearCamara,
-		actualizarCamara
+		actualizarCamara,
+		desactivarCamaraPorId
 	} from '#lib/services/api_camaras.js';
 	import { obtenerCatalogosCamaras } from '#lib/services/api_camaras.js';
 
@@ -38,6 +39,7 @@
 	let ubicacion = '';
 	let fechaRegistro = '';
 	let idZona = '';
+	let idZonaOriginal = '';
 	let estado = true;
 
 	$: camarasFiltradas = camaras.filter((camara) => {
@@ -59,11 +61,11 @@
 
 	$: totalCamaras = camaras.length;
 	$: camarasActivas = camaras.filter((camara) => camara.estado).length;
-	$: zonasCubiertas = new Set(
-		camaras
-			.map((camara) => camara.id_zona)
-			.filter((idZonaCamara) => idZonaCamara !== null && idZonaCamara !== undefined)
-	).size;
+	$: zonasActivas = zonas.filter((zona) => zona.estado === true);
+	$: idsZonasActivas = new Set(zonasActivas.map((zona) => zona.id_zona));
+	$: zonasCubiertas = new Set(camaras
+		.filter((camara) => camara.estado && idsZonasActivas.has(camara.id_zona))
+		.map((camara) => camara.id_zona)).size;
 	$: ultimaActualizacion = camaras.reduce((maximo, camara) => {
 		const valor = new Date(camara.actualizado).getTime();
 		return Number.isNaN(valor) ? maximo : Math.max(maximo, valor);
@@ -244,6 +246,7 @@
 		ubicacion = '';
 		fechaRegistro = '';
 		idZona = '';
+		idZonaOriginal = '';
 		estado = true;
 	}
 
@@ -276,6 +279,7 @@
 			nombre = camara.nombre;
 			ubicacion = camara.ubicacion;
 			fechaRegistro = fechaHoraParaInput(camara.fecha_registro);
+			idZonaOriginal = String(camara.id_zona);
 			idZona =
 				camara.id_zona === null || camara.id_zona === undefined ? '' : String(camara.id_zona);
 			estado = camara.estado;
@@ -346,14 +350,7 @@
 		mensajeError = '';
 
 		try {
-			const actual = await obtenerCamaraPorId(camara.id_camara);
-			await actualizarCamara(actual.id_camara, {
-				nombre: actual.nombre,
-				ubicacion: actual.ubicacion,
-				fecha_registro: actual.fecha_registro,
-				estado: false,
-				id_zona: actual.id_zona
-			});
+			await desactivarCamaraPorId(camara.id_camara);
 
 			mensajeExito = 'Cámara desactivada correctamente.';
 
@@ -400,17 +397,17 @@
 	</div>
 	<div class="col-6 col-lg-3">
 		<div class="panel p-3 h-100">
-			<div class="eyebrow-plain">Activas</div>
+			<div class="eyebrow-plain">Habilitadas</div>
 			<div class="stat-card__value mt-1">{cargando ? '—' : camarasActivas}</div>
-			<div class="fs-8 text-faint">según campo estado</div>
+			<div class="fs-8 text-faint">Estado administrativo</div>
 		</div>
 	</div>
 	<div class="col-6 col-lg-3">
 		<div class="panel p-3 h-100">
 			<div class="eyebrow-plain">Zonas cubiertas</div>
-			<div class="stat-card__value mt-1">{cargando ? '—' : zonasCubiertas}</div>
+			<div class="stat-card__value mt-1">{cargando || cargandoZonas || errorCarga || errorZonas ? '—' : zonasCubiertas}</div>
 			<div class="fs-8 text-faint">
-				{cargandoZonas || errorZonas ? 'zonas disponibles' : 'de ' + zonas.length + ' zonas'}
+				{cargandoZonas || errorZonas ? 'Zonas activas con cámaras habilitadas' : 'de ' + zonasActivas.length + ' zonas activas'}
 			</div>
 		</div>
 	</div>
@@ -462,8 +459,8 @@
 					<label for="cam-estado">Estado</label>
 					<select id="cam-estado" class="form-select form-select-sm" bind:value={filtroEstado}>
 						<option value="todas">Todas</option>
-						<option value="activas">Activas</option>
-						<option value="inactivas">Inactivas</option>
+						<option value="activas">Habilitadas</option>
+						<option value="inactivas">Deshabilitadas</option>
 					</select>
 				</div>
 				<div class="filter-bar__end">
@@ -519,7 +516,7 @@
           <header class="camara-tarjeta__cabecera">
            <span class="camara-tarjeta__icono"><Icon name="camera" size={18} /></span>
            <div class="camara-tarjeta__identidad"><h5 id={'camara-titulo-' + camara.id_camara}>{camara.nombre}</h5><p>{camara.ubicacion || 'Sin ubicación'}</p></div>
-           <StatusPill tone={camara.estado ? 'ok' : 'danger'} label={camara.estado ? 'Activa' : 'Inactiva'} dot={false} />
+           <StatusPill tone={camara.estado ? 'ok' : 'danger'} label={camara.estado ? 'Habilitada' : 'Deshabilitada'} dot={false} />
           </header>
           <dl class="camara-tarjeta__datos">
            <div><dt>Último evento</dt><dd title={camara.ultimo_evento ? formatearFechaHora(camara.ultimo_evento) : undefined}>{camara.ultimo_tipo_evento || (camara.eventos_registrados === undefined ? 'Sin información' : camara.eventos_registrados > 0 ? 'Sin tipo registrado' : 'Sin eventos')}{#if camara.ultimo_evento} · {tiempoDesdeEvento(camara.ultimo_evento)}{/if}</dd></div>
@@ -623,7 +620,7 @@
 						<label class="form-label" for="camara-zona">Zona</label>
 						<select id="camara-zona" class="form-select" bind:value={idZona} required data-campo-api="id_zona">
 							<option value="" disabled>Seleccione una zona</option>
-							{#each zonas as zona (zona.id_zona)}
+							{#each zonas.filter((zona) => zona.estado === true || String(zona.id_zona) === idZonaOriginal) as zona (zona.id_zona)}
 								<option value={String(zona.id_zona)}>{zona.nombre}</option>
 							{/each}
 						</select>
@@ -636,7 +633,7 @@
 							type="checkbox"
 							bind:checked={estado}
 						data-campo-api="estado" />
-						<label class="form-check-label" for="camara-estado">Cámara activa</label>
+						<label class="form-check-label" for="camara-estado">Cámara habilitada</label>
 					</div>
 
 					<div class="d-flex gap-2">

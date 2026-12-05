@@ -118,3 +118,12 @@ export async function actualizarZona(id, datos) {
 		throw e;
 	}
 }
+
+export async function cambiarEstadoZona(id, estado) {
+	const respuesta = await solicitarAPI(URL_BASE + id + '/estado', {
+		method: 'PATCH',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ estado })
+	});
+	return procesarRespuesta(respuesta);
+}

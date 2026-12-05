@@ -81,3 +81,8 @@ export async function actualizarUsuario(id, datos) {
 
 	return await procesarRespuesta(respuesta);
 }
+
+export async function desactivarUsuarioPorId(id) {
+	const respuesta = await solicitarAPI(URL_BASE + id, { method: 'DELETE' });
+	return procesarRespuesta(respuesta);
+}

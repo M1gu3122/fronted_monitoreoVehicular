@@ -50,6 +50,12 @@
  let idCamara = '';
  let idSeguimiento = '';
  let idZona = '';
+ let idCamaraOriginal = '';
+ $: zonaDelEvento = idCamaraOriginal && Number(idCamara) === idCamaraOriginal
+  ? idZona : camaras.find((camara) => camara.id_camara === Number(idCamara))?.id_zona;
+ $: seguimientosCompatibles = seguimientos.filter((seguimiento) =>
+  seguimiento.id_visita === Number(idVisita) && seguimiento.id_camara === Number(idCamara)
+ );
 
  $: tiposEvento = [...new Set(eventos.map((evento) => evento.tipo_evento))].sort((primero, segundo) => String(primero).localeCompare(String(segundo), 'es'));
  $: diasConRegistros = new Set(eventosFiltrados.map((evento) => fechaLocal(evento.fecha_hora).slice(0, 10)).filter(Boolean)).size;
@@ -105,7 +111,7 @@
       { title: 'Seguimiento', data: 'id_seguimiento', defaultContent: '', render: (id, tipo) => id === null || id === undefined ? 'Sin seguimiento' : tipo === 'display' ? textoSeguro.display(trackingEvento(id) || 'Seguimiento ' + id) + '<span class="cell-sub">' + Number(id) + '</span>' : id + ' ' + trackingEvento(id) },
       { title: 'Confianza', data: 'confianza', defaultContent: '', className: 'num', render: (valor, tipo) => confianzaNumerica(valor) === null ? tipo === 'display' ? '—' : '' : tipo === 'sort' || tipo === 'type' ? Number(valor) : textoSeguro.display(String(valor)) },
       { title: 'Estado', data: 'estado', render: (valor, tipo) => tipo === 'display' ? '<span class="pill pill--' + (valor ? 'ok' : 'neutral') + '">' + (valor ? 'Activo' : 'Inactivo') + '</span>' : valor ? 'Activo' : 'Inactivo' },
-      { title: 'Acciones', data: 'id_evento', orderable: false, searchable: false, className: 'nowrap solo-edicion', render: (id) => Number.isInteger(id) ? '<div class="d-flex gap-1"><button class="btn btn-quiet btn-icon accion-registro" type="button" data-edicion data-accion="editar" data-id="' + id + '" title="Editar" aria-label="Editar evento ' + id + '">' + iconoAccionHTML('editar') + '</button><button class="btn btn-quiet-danger btn-icon accion-registro" type="button" data-edicion data-accion="eliminar" data-id="' + id + '" title="Eliminar" aria-label="Eliminar evento ' + id + '">' + iconoAccionHTML('eliminar') + '</button></div>' : '' },
+      { title: 'Acciones', data: 'id_evento', orderable: false, searchable: false, className: 'nowrap solo-edicion', render: (id, _, evento) => Number.isInteger(id) ? '<div class="d-flex gap-1"><button class="btn btn-quiet btn-icon accion-registro" type="button" data-edicion data-accion="editar" data-id="' + id + '" title="Editar" aria-label="Editar evento ' + id + '">' + iconoAccionHTML('editar') + '</button>' + (evento.estado ? '<button class="btn btn-quiet-danger btn-icon accion-registro" type="button" data-edicion data-accion="desactivar" data-id="' + id + '" title="Desactivar" aria-label="Desactivar evento ' + id + '">' + iconoAccionHTML('desactivar') + '</button>' : '') + '</div>' : '' },
       { name: 'camara_id', data: 'id_camara', visible: false },
       { name: 'zona_id', data: 'id_zona', visible: false }
      ]
@@ -174,10 +180,10 @@
   if (!boton || cargando || guardando || preparando) return;
   const id = Number(boton.dataset.id);
   if (boton.dataset.accion === 'editar') prepararEdicion(id);
-  if (boton.dataset.accion === 'eliminar') borrarEvento(id);
+  if (boton.dataset.accion === 'desactivar') desactivarEvento(id);
  }
  function limpiarFormulario() {
-  revisionEdicion += 1; cargandoEdicion = false; falloEdicion = ''; preparando = false; idEditando = null; tipoEvento = ''; fechaHora = ''; confianza = ''; estado = true; idVisita = ''; idCamara = ''; idSeguimiento = ''; idZona = ''; mostrarFormulario = false; }
+  revisionEdicion += 1; cargandoEdicion = false; falloEdicion = ''; preparando = false; idEditando = null; tipoEvento = ''; fechaHora = ''; confianza = ''; estado = true; idVisita = ''; idCamara = ''; idSeguimiento = ''; idZona = ''; idCamaraOriginal = ''; mostrarFormulario = false; }
  function abrirCreacion() { limpiarFormulario(); mensajeExito = ''; mensajeError = ''; mostrarFormulario = true; }
  async function prepararEdicion(id) {
   limpiarFormulario();
@@ -190,7 +196,7 @@
    if (revision !== revisionEdicion || !mostrarFormulario) return;
    if (desmontado) return;
    if (!evento || evento.id_evento === undefined) throw new Error('No se pudieron cargar los datos. Actualiza la página e inténtalo de nuevo.');
-   idEditando = evento.id_evento; tipoEvento = evento.tipo_evento; fechaHora = fechaLocal(evento.fecha_hora); confianza = evento.confianza ?? ''; estado = evento.estado; idVisita = evento.id_visita; idCamara = evento.id_camara; idSeguimiento = evento.id_seguimiento ?? ''; idZona = evento.id_zona; 
+   idEditando = evento.id_evento; tipoEvento = evento.tipo_evento; fechaHora = fechaLocal(evento.fecha_hora); confianza = evento.confianza ?? ''; estado = evento.estado; idVisita = evento.id_visita; idCamara = evento.id_camara; idCamaraOriginal = evento.id_camara; idSeguimiento = evento.id_seguimiento ?? ''; idZona = evento.id_zona; 
   
   } catch {
    if (revision === revisionEdicion && mostrarFormulario) falloEdicion = 'No se pudieron cargar los datos. Inténtalo de nuevo.';
@@ -205,7 +211,7 @@
    const datos = {
     tipo_evento: tipoEvento.trim(), fecha_hora: fechaHora ? new Date(fechaHora).toISOString() : null,
     confianza: confianza === '' || confianza === null || confianza === undefined ? null : Number(confianza), estado,
-    id_visita: Number(idVisita), id_camara: Number(idCamara), id_seguimiento: idSeguimiento === '' || idSeguimiento === null || idSeguimiento === undefined ? null : Number(idSeguimiento), id_zona: Number(idZona)
+    id_visita: Number(idVisita), id_camara: Number(idCamara), id_seguimiento: idSeguimiento === '' || idSeguimiento === null || idSeguimiento === undefined ? null : Number(idSeguimiento), id_zona: zonaDelEvento
    };
    if (idEditando === null) await crearEvento(datos);
    else await actualizarEvento(idEditando, datos);
@@ -215,15 +221,15 @@
   } catch (error) { if (!desmontado) mensajeError = 'No se pudo guardar el evento: ' + error.message; }
   finally { guardando = false; }
  }
- async function borrarEvento(id) {
-  if (!await confirmarAccion('¿Deseas eliminar el evento ' + id + '?', 'Eliminar')) return;
+ async function desactivarEvento(id) {
+  if (!await confirmarAccion('¿Deseas desactivar el evento ' + id + '?', 'Desactivar')) return;
   guardando = true; mensajeError = ''; mensajeExito = '';
   try {
    await eliminarEvento(id);
    if (desmontado) return;
    if (idEditando === id) limpiarFormulario();
-   mensajeExito = 'Evento eliminado correctamente.'; await cargarEventos();
-  } catch (error) { if (!desmontado) mensajeError = 'No se pudo eliminar el evento: ' + error.message; }
+   mensajeExito = 'Evento desactivado correctamente.'; await cargarEventos();
+  } catch (error) { if (!desmontado) mensajeError = 'No se pudo desactivar el evento: ' + error.message; }
   finally { guardando = false; }
  }
  function exportarCSV() {
@@ -271,12 +277,32 @@
 <form data-edicion class="panel__body" on:submit={guardarEvento}>
  <fieldset disabled={guardando || preparando || cargando}><div class="row g-3">
   <div class="col-md-4"><label class="form-label" for="ev-tipo-form">Tipo de evento</label><input id="ev-tipo-form" class="form-control" type="text" list="ev-tipos-disponibles" bind:value={tipoEvento} required data-campo-api="tipo_evento" /><datalist id="ev-tipos-disponibles">{#each tiposEvento as tipo (tipo)}<option value={tipo}></option>{/each}</datalist></div>
-  <div class="col-md-4"><label class="form-label" for="ev-fecha-form">Fecha y hora (opcional)</label><input id="ev-fecha-form" class="form-control" type="datetime-local" step="any" bind:value={fechaHora} data-campo-api="fecha_hora" /></div>
-  <div class="col-md-4"><label class="form-label" for="ev-confianza-form">Confianza (opcional)</label><input id="ev-confianza-form" class="form-control" type="number" step="any" bind:value={confianza} data-campo-api="confianza" /></div>
-  <div class="col-md-3"><label class="form-label" for="ev-visita-form">Visita</label>{#if visitas.length}<select id="ev-visita-form" class="form-select" bind:value={idVisita} required data-campo-api="id_visita"><option value="">Seleccione una visita</option>{#if idVisita && !visitas.some((visita) => visita.id_visita === Number(idVisita))}<option value={idVisita}>Visita {idVisita}</option>{/if}{#each visitas as visita (visita.id_visita)}<option value={visita.id_visita}>Visita {visita.id_visita} · vehículo {visita.id_vehiculo}</option>{/each}</select>{:else}<input id="ev-visita-form" class="form-control" type="number" step="1" bind:value={idVisita} required data-campo-api="id_visita" />{/if}</div>
-  <div class="col-md-3"><label class="form-label" for="ev-camara-form">Cámara</label>{#if camaras.length}<select id="ev-camara-form" class="form-select" bind:value={idCamara} required data-campo-api="id_camara"><option value="">Seleccione una cámara</option>{#if idCamara && !camaras.some((camara) => camara.id_camara === Number(idCamara))}<option value={idCamara}>Cámara {idCamara}</option>{/if}{#each camaras as camara (camara.id_camara)}<option value={camara.id_camara}>{camara.nombre}</option>{/each}</select>{:else}<input id="ev-camara-form" class="form-control" type="number" step="1" bind:value={idCamara} required data-campo-api="id_camara" />{/if}</div>
-  <div class="col-md-3"><label class="form-label" for="ev-zona-form">Zona</label>{#if zonas.length}<select id="ev-zona-form" class="form-select" bind:value={idZona} required data-campo-api="id_zona"><option value="">Seleccione una zona</option>{#if idZona && !zonas.some((zona) => zona.id_zona === Number(idZona))}<option value={idZona}>Zona {idZona}</option>{/if}{#each zonas as zona (zona.id_zona)}<option value={zona.id_zona}>{zona.nombre}</option>{/each}</select>{:else}<input id="ev-zona-form" class="form-control" type="number" step="1" bind:value={idZona} required data-campo-api="id_zona" />{/if}</div>
-  <div class="col-md-3"><label class="form-label" for="ev-seguimiento-form">Seguimiento (opcional)</label>{#if seguimientos.length}<select id="ev-seguimiento-form" class="form-select" bind:value={idSeguimiento} data-campo-api="id_seguimiento"><option value="">Sin seguimiento</option>{#if idSeguimiento && !seguimientos.some((seguimiento) => seguimiento.id_seguimiento === Number(idSeguimiento))}<option value={idSeguimiento}>Seguimiento {idSeguimiento}</option>{/if}{#each seguimientos as seguimiento (seguimiento.id_seguimiento)}<option value={seguimiento.id_seguimiento}>{seguimiento.id_tracking} · {seguimiento.id_seguimiento}</option>{/each}</select>{:else}<input id="ev-seguimiento-form" class="form-control" type="number" step="1" bind:value={idSeguimiento} data-campo-api="id_seguimiento" />{/if}</div>
+  <div class="col-md-4"><label class="form-label" for="ev-fecha-form">{idEditando === null ? 'Fecha y hora (ahora si se omite)' : 'Fecha y hora (conservar si se omite)'}</label><input id="ev-fecha-form" class="form-control" type="datetime-local" step="any" bind:value={fechaHora} data-campo-api="fecha_hora" /></div>
+  <div class="col-md-4"><label class="form-label" for="ev-confianza-form">Confianza (0 a 1, opcional)</label><input id="ev-confianza-form" class="form-control" type="number" min="0" max="1" step="any" bind:value={confianza} data-campo-api="confianza" /></div>
+  <div class="col-md-3"><label class="form-label" for="ev-visita-form">Visita</label>{#if visitas.length}<select id="ev-visita-form" class="form-select" bind:value={idVisita} on:change={() => idSeguimiento = ''} required data-campo-api="id_visita"><option value="">Seleccione una visita</option>{#if idVisita && !visitas.some((visita) => visita.id_visita === Number(idVisita))}<option value={idVisita}>Visita {idVisita}</option>{/if}{#each visitas as visita (visita.id_visita)}<option value={visita.id_visita}>Visita {visita.id_visita} · vehículo {visita.id_vehiculo}</option>{/each}</select>{:else}<input id="ev-visita-form" class="form-control" type="number" step="1" bind:value={idVisita} on:change={() => idSeguimiento = ''} required data-campo-api="id_visita" />{/if}</div>
+  <div class="col-md-3">
+   <label class="form-label" for="ev-camara-form">Cámara</label>
+   <select id="ev-camara-form" class="form-select" bind:value={idCamara} on:change={() => idSeguimiento = ''} required data-campo-api="id_camara">
+    <option value="">Seleccione una cámara</option>
+    {#each camaras as camara (camara.id_camara)}<option value={camara.id_camara}>{camara.nombre}</option>{/each}
+   </select>
+  </div>
+  <div class="col-md-3">
+   <label class="form-label" for="ev-zona-form">Zona</label>
+   <input id="ev-zona-form" class="form-control" value={zonaDelEvento ? nombreZona(zonaDelEvento) : ''} readonly data-campo-api="id_zona" />
+  </div>
+  <div class="col-md-3">
+   <label class="form-label" for="ev-seguimiento-form">Seguimiento (opcional)</label>
+   <select id="ev-seguimiento-form" class="form-select" bind:value={idSeguimiento} data-campo-api="id_seguimiento">
+    <option value="">Sin seguimiento</option>
+    {#if idSeguimiento && !seguimientosCompatibles.some((seguimiento) => seguimiento.id_seguimiento === Number(idSeguimiento))}
+     <option value={idSeguimiento}>Seguimiento incompatible ({idSeguimiento})</option>
+    {/if}
+    {#each seguimientosCompatibles as seguimiento (seguimiento.id_seguimiento)}
+     <option value={seguimiento.id_seguimiento}>{seguimiento.id_tracking} · {seguimiento.id_seguimiento}</option>
+    {/each}
+   </select>
+  </div>
   <div class="col-12"><div class="form-check"><input id="ev-activo" class="form-check-input" type="checkbox" bind:checked={estado} data-campo-api="estado" /><label class="form-check-label" for="ev-activo">Evento activo</label></div></div>
   <div class="col-12 d-flex gap-2"><button class="btn btn-accent" type="submit">{guardando ? 'Guardando...' : idEditando === null ? 'Registrar evento' : 'Guardar cambios'}</button><button class="btn btn-quiet" type="button" on:click={limpiarFormulario}>Cancelar</button></div>
  </div></fieldset></form>

@@ -82,6 +82,11 @@ export async function actualizarCamara(id, datos) {
 	return await procesarRespuesta(respuesta);
 }
 
+export async function desactivarCamaraPorId(id) {
+	const respuesta = await solicitarAPI(URL_BASE + id, { method: 'DELETE' });
+	return procesarRespuesta(respuesta);
+}
+
 export async function obtenerCatalogosCamaras() {
  return await procesarRespuesta(await solicitarAPI(URL_BASE + 'catalogos'));
 }

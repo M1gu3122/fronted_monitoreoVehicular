@@ -24,7 +24,8 @@
  function estadoOcupacion(zona) {
   const porcentaje = porcentajeValido(zona.porcentaje);
   if (porcentaje === null) return { tono: 'neutral', etiqueta: 'Sin información' };
-  if (porcentaje >= 100) return { tono: 'danger', etiqueta: 'Capacidad completa' };
+  if (porcentaje > 100) return { tono: 'danger', etiqueta: 'Sobreocupada' };
+  if (porcentaje === 100) return { tono: 'danger', etiqueta: 'Capacidad completa' };
   if (porcentaje >= 70) return { tono: 'warn', etiqueta: 'Ocupación moderada' };
   return { tono: 'ok', etiqueta: 'Con disponibilidad' };
  }

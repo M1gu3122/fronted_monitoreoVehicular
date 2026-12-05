@@ -8,7 +8,8 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
-	import { obtenerZonas, obtenerZonaPorId, crearZona, actualizarZona } from '#lib/services/api_zonas.js';
+	import { obtenerZonas, obtenerZonaPorId, crearZona, actualizarZona, cambiarEstadoZona } from '#lib/services/api_zonas.js';
+	import { crearOcupacion } from '#lib/services/api_ocupacion_zona.js';
 
 	let zonas = [];
 	let cargando = true;
@@ -27,8 +28,38 @@
 	let nombre = '';
 	let tipo = '';
 	let capacidadMaxima = '';
-	let poligono = '';
+
 	let estado = true;
+	let zonaMedicion = null;
+	let cantidadMedida;
+	let guardandoMedicion = false;
+	let errorMedicion = '';
+
+	function abrirMedicion(zona) {
+		cantidadMedida = undefined;
+		errorMedicion = '';
+		zonaMedicion = zona;
+	}
+
+	async function guardarMedicion() {
+		if (guardandoMedicion || !zonaMedicion || !Number.isInteger(cantidadMedida) || cantidadMedida < 0) return;
+		guardandoMedicion = true;
+		errorMedicion = '';
+		mensajeExito = '';
+		try {
+			await crearOcupacion({
+				id_zona: zonaMedicion.id_zona,
+				cantidad_vehiculos: cantidadMedida,
+				fecha_hora: new Date().toISOString()
+			});
+			zonaMedicion = null;
+			mensajeExito = 'Medición de ocupación registrada.';
+		} catch (error) {
+			errorMedicion = error.message;
+		} finally {
+			guardandoMedicion = false;
+		}
+	}
 
 	onMount(() => {
 		cargarZonas();
@@ -53,7 +84,7 @@
 			!texto ||
 			zona.nombre.toLowerCase().includes(texto) ||
 			(zona.tipo && zona.tipo.toLowerCase().includes(texto)) ||
-			(zona.capacidad_maxima && String(zona.capacidad_maxima).includes(texto));
+			(zona.capacidad_maxima != null && String(zona.capacidad_maxima).includes(texto));
 
 		const coincideTipo = filtroTipo === 'todos' || (zona.tipo && zona.tipo === filtroTipo);
 		const coincideEstado =
@@ -103,8 +134,8 @@
 			idEditando = zona.id_zona;
 			nombre = zona.nombre;
 			tipo = zona.tipo || '';
-			capacidadMaxima = String(zona.capacidad_maxima || '');
-			poligono = zona.poligono ? JSON.stringify(zona.poligono) : '';
+			capacidadMaxima = String(zona.capacidad_maxima ?? '');
+
 			estado = zona.estado;
 
 			
@@ -122,7 +153,7 @@
 		nombre = '';
 		tipo = '';
 		capacidadMaxima = '';
-		poligono = '';
+
 		estado = true;
 	}
 
@@ -147,20 +178,11 @@
 
 		const esEdicion = idEditando !== null;
 
-	// Construir objeto de envío: enviar poligono como null u omitirlo para evitar error 500
-  let poligonoEnvio;
-  try { poligonoEnvio = poligono.trim() ? JSON.parse(poligono) : null; }
-  catch {
-   mensajeError = 'Las coordenadas no tienen un formato válido. Corrígelas o deja el campo vacío.';
-   guardando = false;
-   return;
-  }
-
 		const datos = {
 			nombre: nombre.trim(),
 			tipo: tipo.trim() || undefined,
-			capacidad_maxima: capacidadMaxima ? Number(capacidadMaxima) : undefined,
-			poligono: poligonoEnvio,
+			capacidad_maxima: Number(capacidadMaxima),
+
 			estado
 		};
 
@@ -192,7 +214,7 @@
 		mensajeError = '';
 
 		try {
-			await actualizarZona(zona.id_zona, { nombre: zona.nombre, estado: false });
+			await cambiarEstadoZona(zona.id_zona, false);
 
 			mensajeExito = 'Zona desactivada correctamente.';
 
@@ -210,7 +232,7 @@
   if (!await confirmarAccion('¿Deseas activar la zona «' + zona.nombre + '»?', 'Activar')) return;
   mensajeExito = ''; mensajeError = '';
   try {
-   await actualizarZona(zona.id_zona, { nombre: zona.nombre, estado: true });
+   await cambiarEstadoZona(zona.id_zona, true);
    mensajeExito = 'Zona activada correctamente.';
    await cargarZonas();
   } catch { mensajeError = 'No se pudo activar la zona. Inténtalo de nuevo.'; }
@@ -373,7 +395,7 @@
 										<div class="cell-sub">{zona.tipo || '—'}</div>
 									</td>
 									<td><span class="pill pill--info">{zona.tipo || '—'}</span></td>
-									<td class="nowrap">{zona.capacidad_maxima || '—'}</td>
+									<td class="nowrap">{zona.capacidad_maxima ?? '—'}</td>
 									<td class="nowrap">{formatearFechaHoraISO(zona.creado)}</td>
 									<td>
 										<StatusPill
@@ -390,6 +412,9 @@
 												data-edicion on:click={() => prepararEdicion(zona.id_zona)}
 											 aria-label={'Editar zona ' + zona.nombre}><Icon name="edit" size={16} /></button>
 											{#if zona.estado}
+												<button class="btn btn-quiet btn-icon accion-registro" type="button" title="Registrar ocupación"
+													data-edicion on:click={() => abrirMedicion(zona)}
+													aria-label={'Registrar ocupación de ' + zona.nombre}><Icon name="chart" size={16} /></button>
 												<button
 													class="btn btn-quiet-danger btn-icon accion-registro"
 													type="button"
@@ -417,6 +442,24 @@
 			{/if}
 		</section>
 	</div>
+
+	{#if zonaMedicion}
+		<dialog class="modal-app modal-formulario" aria-labelledby="medicion-zona-titulo"
+			use:modalFormulario={() => { if (!guardandoMedicion) zonaMedicion = null; }}>
+			<form class="panel" on:submit|preventDefault={guardarMedicion}>
+				<div class="panel__head"><h3 id="medicion-zona-titulo">Registrar ocupación de {zonaMedicion.nombre}</h3></div>
+				<div class="panel__body">
+					<label class="form-label" for="zona-cantidad-medida">Vehículos presentes ahora</label>
+					<input class="form-control" id="zona-cantidad-medida" type="number" min="0" step="1" bind:value={cantidadMedida} required />
+					{#if errorMedicion}<p class="alert-app mt-2" role="alert">{errorMedicion}</p>{/if}
+				</div>
+				<div class="panel__foot d-flex gap-2">
+					<button class="btn btn-accent" type="submit" disabled={guardandoMedicion}>{guardandoMedicion ? 'Guardando…' : 'Guardar medición'}</button>
+					<button class="btn btn-quiet" type="button" disabled={guardandoMedicion} on:click={() => zonaMedicion = null}>Cancelar</button>
+				</div>
+			</form>
+		</dialog>
+	{/if}
 
 	{#if mostrarFormulario}
  <dialog class="modal-app modal-formulario" aria-labelledby="formulario-zonas-titulo" use:modalFormulario={cancelarFormulario} aria-busy={cargandoEdicion}>
@@ -482,23 +525,12 @@
 							id="zona-capacidad"
 							class="form-control"
 							type="number"
+							min="0"
+							step="1"
 							bind:value={capacidadMaxima}
 							required
 						data-campo-api="capacidad_maxima" />
 					</div>
-
-					<details class="mb-3"><summary class="py-2">Configurar límites de la zona (opcional)</summary><div class="mt-2">
-						<label class="form-label" for="zona-poligono">Límites de la zona</label>
-						<p class="form-text small">Si necesitas delimitar la zona, introduce sus coordenadas en formato GeoJSON. Puedes dejar este campo vacío.</p>
-						<input
-							id="zona-poligono"
-							class="form-control"
-							type="text"
-							autocomplete="off"
-							bind:value={poligono}
-							placeholder="Coordenadas de la zona"
-						data-campo-api="poligono" />
-					</div></details>
 
 					<div class="form-check mb-3">
 						<input

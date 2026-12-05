@@ -48,11 +48,34 @@ async function procesarRespuesta(respuesta) {
 	return cuerpo;
 }
 
+function crearConsulta(parametros) {
+	const consulta = new URLSearchParams();
+	for (const [nombre, valor] of Object.entries(parametros)) {
+		if (valor !== '' && valor !== null && valor !== undefined) consulta.set(nombre, String(valor));
+	}
+	return consulta.size ? '?' + consulta.toString() : '';
+}
+
 export async function obtenerReportes(parametros = {}, signal) {
- const consulta = new URLSearchParams();
- for (const [nombre, valor] of Object.entries(parametros)) {
-  if (valor !== '' && valor !== null && valor !== undefined) consulta.set(nombre, String(valor));
- }
- const respuesta = await solicitarAPI(URL_BASE + (consulta.size ? '?' + consulta.toString() : ''), { signal });
- return await procesarRespuesta(respuesta);
+	return procesarRespuesta(await solicitarAPI(URL_BASE + crearConsulta(parametros), { signal }));
+}
+
+export async function obtenerEventosReporte(filtros, pagina, signal) {
+	const consulta = crearConsulta({ ...filtros, pagina });
+	return procesarRespuesta(await solicitarAPI(URL_BASE + 'eventos' + consulta, { signal, cache: 'no-store' }));
+}
+
+export async function descargarEventosReporte(filtros, formato) {
+	const respuesta = await solicitarAPI(URL_BASE + 'eventos/exportar/' + formato + crearConsulta(filtros), { cache: 'no-store' });
+	if (!respuesta.ok) await procesarRespuesta(respuesta);
+	return respuesta.blob();
+}
+
+export async function enviarEventosReporte(filtros, formato) {
+	const datos = Object.fromEntries(Object.entries(filtros).filter(([, valor]) => valor !== '' && valor != null));
+	return procesarRespuesta(await solicitarAPI(URL_BASE + 'eventos/correo', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ ...datos, formato })
+	}));
 }

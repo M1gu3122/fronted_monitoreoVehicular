@@ -8,8 +8,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
-        // target: 'https://api-carro.vercel.app',
+        target: process.env.GESTION_API_TARGET || 'https://api-carro.vercel.app',
 
         changeOrigin: true,
         secure: true,

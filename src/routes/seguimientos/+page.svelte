@@ -43,10 +43,11 @@
  let fin = '';
  let confianza = '';
  let estado = true;
+ let tieneEventos = false;
  let idVisita = '';
  let idCamara = '';
 
- $: enCurso = seguimientos.filter((seguimiento) => !seguimiento.fin).length;
+ $: enCurso = seguimientos.filter((seguimiento) => situacionSeguimiento(seguimiento) === 'en_curso').length;
  $: duraciones = seguimientos.map(duracionMinutos).filter((valor) => valor !== null);
  $: duracionPromedio = duraciones.length ? (duraciones.reduce((suma, valor) => suma + valor, 0) / duraciones.length).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' min' : '—';
  $: confianzas = seguimientos.map((seguimiento) => seguimiento.confianza_promedio).filter((valor) => valor !== null && valor !== undefined && valor !== '' && Number.isFinite(Number(valor))).map(Number);
@@ -74,8 +75,27 @@
   return camaras.find((camara) => camara.id_camara === seguimiento.id_camara);
  }
 
- function zonaSeguimiento(seguimiento) {
-  return zonas.find((zona) => zona.id_zona === camaraSeguimiento(seguimiento)?.id_zona);
+ function situacionSeguimiento(seguimiento) {
+  if (!seguimiento.estado) return 'inactivos';
+  if (seguimiento.fin) return 'finalizados';
+  return Date.parse(seguimiento.inicio) <= Date.now() ? 'en_curso' : 'por_iniciar';
+ }
+
+ const etiquetasSituacion = {
+  en_curso: 'En curso', finalizados: 'Finalizado', inactivos: 'Inactivo', por_iniciar: 'Por iniciar'
+ };
+
+ function zonasDelSeguimiento(seguimiento) {
+  if (seguimiento.zonas_eventos?.length) return seguimiento.zonas_eventos;
+  const zona = camaraSeguimiento(seguimiento)?.id_zona;
+  return zona ? [zona] : [];
+ }
+
+ function etiquetaZona(seguimiento) {
+  const ids = zonasDelSeguimiento(seguimiento);
+  if (!ids.length) return 'No disponible';
+  const nombres = ids.map((id) => zonas.find((zona) => zona.id_zona === id)?.nombre || 'Zona ' + id);
+  return nombres.join(', ') + (seguimiento.zonas_eventos?.length ? '' : ' (actual de la cámara)');
  }
 
  function mostrarFecha(valor, tipo) {
@@ -100,16 +120,20 @@
       { title: 'Código de seguimiento', data: 'id_tracking', render: (valor, tipo, fila) => tipo === 'display' ? '<span class="cell-strong codigo-etiqueta">' + textoSeguro.display(valor) + '</span><span class="cell-sub">Seguimiento ' + Number(fila.id_seguimiento) + '</span>' : valor },
       { title: 'Visita / placa', data: 'id_visita', render: (id, tipo, fila) => tipo === 'display' ? '<a href="/visitas/' + Number(id) + '">Visita ' + Number(id) + '</a><span class="cell-sub">' + textoSeguro.display(placaVisita(fila) || 'Sin placa disponible') + '</span>' : id + ' ' + placaVisita(fila) },
       { title: 'Cámara', data: 'id_camara', render: (id, tipo, fila) => textoSeguro.display((camaraSeguimiento(fila)?.nombre || 'Cámara') + ' · ' + id) },
-      { title: 'Zona', data: null, render: (_, tipo, fila) => textoSeguro.display(zonaSeguimiento(fila)?.nombre || (camaraSeguimiento(fila)?.id_zona ? 'Zona ' + camaraSeguimiento(fila).id_zona : 'No disponible')) },
+      { title: 'Zona', data: null, render: (_, tipo, fila) => textoSeguro.display(etiquetaZona(fila)) },
       { title: 'Inicio', data: 'inicio', className: 'nowrap', render: mostrarFecha },
       { title: 'Fin', data: 'fin', defaultContent: '', className: 'nowrap', render: mostrarFecha },
       { title: 'Duración (min)', data: null, className: 'num', render: (_, tipo, fila) => { const minutos = duracionMinutos(fila); return minutos === null ? (tipo === 'display' ? '—' : '') : tipo === 'display' ? minutos.toLocaleString('es-CO', { maximumFractionDigits: 1 }) : minutos; } },
       { title: 'Confianza', data: 'confianza_promedio', defaultContent: '', className: 'num', render: (valor, tipo) => valor === null || valor === '' ? (tipo === 'display' ? '—' : '') : tipo === 'display' ? Number(valor).toLocaleString('es-CO', { maximumFractionDigits: 4 }) : Number(valor) },
-      { title: 'Estado', data: 'estado', render: (valor, tipo) => tipo === 'display' ? '<span class="pill pill--' + (valor ? 'ok' : 'neutral') + '">' + (valor ? 'Activo' : 'Inactivo') + '</span>' : valor ? 'Activo' : 'Inactivo' },
+      { title: 'Estado', data: null, render: (_, tipo, fila) => {
+       const situacion = situacionSeguimiento(fila);
+       const etiqueta = etiquetasSituacion[situacion];
+       return tipo === 'display' ? '<span class="pill pill--' + (situacion === 'en_curso' ? 'ok' : 'neutral') + '">' + etiqueta + '</span>' : etiqueta;
+      } },
       { title: 'Acciones', data: 'id_seguimiento', orderable: false, searchable: false, className: 'nowrap solo-edicion', render: (id) => Number.isInteger(id) ? '<div class="d-flex gap-1"><button class="btn btn-quiet btn-icon accion-registro" type="button" data-edicion data-accion="editar" data-id="' + id + '" title="Editar" aria-label="Editar seguimiento ' + id + '">' + iconoAccionHTML('editar') + '</button></div>' : '' },
       { name: 'camara_id', data: 'id_camara', visible: false },
-      { name: 'zona_id', data: null, visible: false, render: (_, tipo, fila) => camaraSeguimiento(fila)?.id_zona ?? '' },
-      { name: 'situacion', data: 'fin', visible: false, render: (valor) => valor ? 'finalizados' : 'en_curso' }
+
+      { name: 'situacion', data: null, visible: false, render: (_, tipo, fila) => situacionSeguimiento(fila) }
      ]
     });
     tablaSeguimientos.on('draw', () => { paginacion = tablaSeguimientos.page.info(); });
@@ -158,7 +182,7 @@
   if (!tablaSeguimientos) return;
   tablaSeguimientos.search(busqueda);
   tablaSeguimientos.column('camara_id:name').search(filtroCamara, { exact: true });
-  tablaSeguimientos.column('zona_id:name').search(filtroZona, { exact: true });
+  tablaSeguimientos.search.fixed('zona', !filtroZona ? null : (_, fila) => zonasDelSeguimiento(fila).includes(Number(filtroZona)));
   tablaSeguimientos.column('situacion:name').search(filtroEstado, { exact: true });
   // DataTables combina el rango con las búsquedas de columnas y la búsqueda general.
   tablaSeguimientos.search.fixed('rangoInicio', !filtroDesde && !filtroHasta ? null : (_, seguimiento) => {
@@ -191,7 +215,7 @@
 
  function limpiarFormulario() {
   revisionEdicion += 1; cargandoEdicion = false; falloEdicion = ''; preparando = false;
-  idEditando = null; tracking = ''; inicio = ''; fin = ''; confianza = ''; estado = true; idVisita = ''; idCamara = ''; mostrarFormulario = false;
+  idEditando = null; tracking = ''; inicio = ''; fin = ''; confianza = ''; estado = true; tieneEventos = false; idVisita = ''; idCamara = ''; mostrarFormulario = false;
  }
  function abrirCreacion() { limpiarFormulario(); mensajeExito = ''; mensajeError = ''; mostrarFormulario = true; }
 
@@ -212,6 +236,7 @@
    fin = fechaFormulario(seguimiento.fin);
    confianza = seguimiento.confianza_promedio ?? '';
    estado = seguimiento.estado;
+   tieneEventos = seguimiento.tiene_eventos === true;
    idVisita = seguimiento.id_visita;
    idCamara = seguimiento.id_camara;
    
@@ -254,7 +279,7 @@
   if (!tablaSeguimientos) return;
   const filas = tablaSeguimientos.rows({ search: 'applied', order: 'applied' }).data().toArray();
   const escapar = (valor) => { let texto = String(valor ?? ''); if (/^[=+@\-\t\r]/.test(texto.trimStart())) texto = "'" + texto; return '"' + texto.replaceAll('"', '""') + '"'; };
-  const datos = [['Número', 'Código de seguimiento', 'Visita', 'Placa', 'Cámara', 'Zona', 'Inicio', 'Fin', 'Confianza', 'Activo'], ...filas.map((fila) => [fila.id_seguimiento, fila.id_tracking, fila.id_visita, placaVisita(fila), camaraSeguimiento(fila)?.nombre || fila.id_camara, zonaSeguimiento(fila)?.nombre || '', fila.inicio, fila.fin, fila.confianza_promedio, fila.estado])];
+  const datos = [['Número', 'Código de seguimiento', 'Visita', 'Placa', 'Cámara', 'Zona', 'Inicio', 'Fin', 'Confianza', 'Activo'], ...filas.map((fila) => [fila.id_seguimiento, fila.id_tracking, fila.id_visita, placaVisita(fila), camaraSeguimiento(fila)?.nombre || fila.id_camara, etiquetaZona(fila), fila.inicio, fila.fin, fila.confianza_promedio, fila.estado])];
   const contenido = '\uFEFF' + datos.map((fila) => fila.map(escapar).join(';')).join('\r\n');
   const url = URL.createObjectURL(new Blob([contenido], { type: 'text/csv;charset=utf-8;' }));
   const enlace = document.createElement('a'); enlace.href = url; enlace.download = 'seguimientos.csv'; enlace.click();
@@ -284,7 +309,7 @@
 
 <div class="row mb-3">
  <div class="col-6 col-lg-3"><div class="panel p-3 h-100"><div class="eyebrow-plain">Seguimientos</div><div class="stat-card__value mt-1">{cargando || errorCarga ? '—' : seguimientos.length}</div><div class="fs-8 text-faint">trayectorias registradas</div></div></div>
- <div class="col-6 col-lg-3"><div class="panel p-3 h-100"><div class="eyebrow-plain">En curso</div><div class="stat-card__value mt-1">{cargando || errorCarga ? '—' : enCurso}</div><div class="fs-8 text-faint">sin fecha de fin</div></div></div>
+ <div class="col-6 col-lg-3"><div class="panel p-3 h-100"><div class="eyebrow-plain">En curso</div><div class="stat-card__value mt-1">{cargando || errorCarga ? '—' : enCurso}</div><div class="fs-8 text-faint">activos e iniciados, sin fecha de fin</div></div></div>
  <div class="col-6 col-lg-3"><div class="panel p-3 h-100"><div class="eyebrow-plain">Duración promedio</div><div class="stat-card__value mt-1">{cargando || errorCarga ? '—' : duracionPromedio}</div><div class="fs-8 text-faint">solo seguimientos finalizados</div></div></div>
  <div class="col-6 col-lg-3"><div class="panel p-3 h-100"><div class="eyebrow-plain">Confianza promedio</div><div class="stat-card__value mt-1">{cargando || errorCarga ? '—' : confianzaPromedio}</div><div class="fs-8 text-faint">sobre valores disponibles</div></div></div>
 </div>
@@ -301,10 +326,10 @@
     <div class="row g-3">
      <div class="col-md-4"><label class="form-label" for="seg-tracking">Código de seguimiento</label><input id="seg-tracking" class="form-control" type="text" bind:value={tracking} required data-campo-api="id_tracking" /></div>
      <div class="col-md-4"><label class="form-label" for="seg-inicio">Inicio</label><input id="seg-inicio" class="form-control" type="datetime-local" step="any" bind:value={inicio} required data-campo-api="inicio" /></div>
-     <div class="col-md-4"><label class="form-label" for="seg-fin">Fin (opcional)</label><input id="seg-fin" class="form-control" type="datetime-local" step="any" bind:value={fin} data-campo-api="fin" /></div>
-     <div class="col-md-4"><label class="form-label" for="seg-visita">Visita</label>{#if visitas.length}<select id="seg-visita" class="form-select" bind:value={idVisita} required data-campo-api="id_visita"><option value="">Seleccione una visita</option>{#if idVisita && !visitas.some((visita) => visita.id_visita === Number(idVisita))}<option value={idVisita}>Visita {idVisita}</option>{/if}{#each visitas as visita (visita.id_visita)}<option value={visita.id_visita}>Visita {visita.id_visita} · vehículo {visita.id_vehiculo}</option>{/each}</select>{:else}<input id="seg-visita" class="form-control" type="number" step="1" bind:value={idVisita} required data-campo-api="id_visita" />{/if}</div>
-     <div class="col-md-4"><label class="form-label" for="seg-camara-form">Cámara</label>{#if camaras.length}<select id="seg-camara-form" class="form-select" bind:value={idCamara} required data-campo-api="id_camara"><option value="">Seleccione una cámara</option>{#if idCamara && !camaras.some((camara) => camara.id_camara === Number(idCamara))}<option value={idCamara}>Cámara {idCamara}</option>{/if}{#each camaras as camara (camara.id_camara)}<option value={camara.id_camara}>{camara.nombre} · {camara.id_camara}</option>{/each}</select>{:else}<input id="seg-camara-form" class="form-control" type="number" step="1" bind:value={idCamara} required data-campo-api="id_camara" />{/if}</div>
-     <div class="col-md-4"><label class="form-label" for="seg-confianza">Confianza promedio (opcional)</label><input id="seg-confianza" class="form-control" type="number" step="any" bind:value={confianza} data-campo-api="confianza_promedio" /></div>
+     <div class="col-md-4"><label class="form-label" for="seg-fin">Fin (opcional)</label><input id="seg-fin" class="form-control" type="datetime-local" step="any" min={inicio || undefined} bind:value={fin} data-campo-api="fin" /></div>
+     <div class="col-md-4"><label class="form-label" for="seg-visita">Visita</label>{#if visitas.length}<select id="seg-visita" class="form-select" bind:value={idVisita} required disabled={tieneEventos} data-campo-api="id_visita"><option value="">Seleccione una visita</option>{#if idVisita && !visitas.some((visita) => visita.id_visita === Number(idVisita))}<option value={idVisita}>Visita {idVisita}</option>{/if}{#each visitas as visita (visita.id_visita)}<option value={visita.id_visita}>Visita {visita.id_visita} · vehículo {visita.id_vehiculo}</option>{/each}</select>{:else}<input id="seg-visita" class="form-control" type="number" step="1" bind:value={idVisita} required disabled={tieneEventos} data-campo-api="id_visita" />{/if}</div>
+     <div class="col-md-4"><label class="form-label" for="seg-camara-form">Cámara</label>{#if camaras.length}<select id="seg-camara-form" class="form-select" bind:value={idCamara} required disabled={tieneEventos} data-campo-api="id_camara"><option value="">Seleccione una cámara</option>{#if idCamara && !camaras.some((camara) => camara.id_camara === Number(idCamara))}<option value={idCamara}>Cámara {idCamara}</option>{/if}{#each camaras as camara (camara.id_camara)}<option value={camara.id_camara}>{camara.nombre} · {camara.id_camara}</option>{/each}</select>{:else}<input id="seg-camara-form" class="form-control" type="number" step="1" bind:value={idCamara} required disabled={tieneEventos} data-campo-api="id_camara" />{/if}</div>
+     <div class="col-md-4"><label class="form-label" for="seg-confianza">Confianza promedio (0 a 1, opcional)</label><input id="seg-confianza" class="form-control" type="number" min="0" max="1" step="any" bind:value={confianza} data-campo-api="confianza_promedio" /></div>
      <div class="col-12"><div class="form-check"><input id="seg-activo" class="form-check-input" type="checkbox" bind:checked={estado} data-campo-api="estado" /><label class="form-check-label" for="seg-activo">Seguimiento activo</label></div></div>
      <div class="col-12 d-flex gap-2"><button class="btn btn-accent" type="submit">{guardando ? 'Guardando...' : idEditando === null ? 'Registrar seguimiento' : 'Guardar cambios'}</button><button class="btn btn-quiet" type="button" on:click={limpiarFormulario}>Cancelar</button></div>
     </div>
@@ -321,7 +346,7 @@
   <div class="filter-field filter-field--grow"><label for="seg-search">Buscar</label><div class="input-group input-group-sm"><span class="input-group-text"><Icon name="search" size={14} /></span><input id="seg-search" class="form-control form-control-sm" placeholder="Código de seguimiento, placa, visita o cámara" bind:value={busqueda} on:input={actualizarFiltros} disabled={cargando} /></div></div>
   <div class="filter-field filter-field--sm"><label for="seg-camara">Cámara</label><select id="seg-camara" class="form-select form-select-sm" bind:value={filtroCamara} on:change={actualizarFiltros} disabled={cargando}><option value="">Todas</option>{#each camaras as camara (camara.id_camara)}<option value={String(camara.id_camara)}>{camara.nombre}</option>{/each}</select></div>
   <div class="filter-field filter-field--sm"><label for="seg-zona">Zona</label><select id="seg-zona" class="form-select form-select-sm" bind:value={filtroZona} on:change={actualizarFiltros} disabled={cargando}><option value="">Todas</option>{#each zonas as zona (zona.id_zona)}<option value={String(zona.id_zona)}>{zona.nombre}</option>{/each}</select></div>
-  <div class="filter-field filter-field--sm"><label for="seg-estado">Estado</label><select id="seg-estado" class="form-select form-select-sm" bind:value={filtroEstado} on:change={actualizarFiltros} disabled={cargando}><option value="">Todos</option><option value="en_curso">En curso</option><option value="finalizados">Finalizados</option></select></div>
+  <div class="filter-field filter-field--sm"><label for="seg-estado">Estado</label><select id="seg-estado" class="form-select form-select-sm" bind:value={filtroEstado} on:change={actualizarFiltros} disabled={cargando}><option value="">Todos</option><option value="en_curso">En curso</option><option value="finalizados">Finalizados</option><option value="inactivos">Inactivos</option><option value="por_iniciar">Por iniciar</option></select></div>
   <div class="filter-field filter-field--xs"><label for="seg-desde">Desde</label><input id="seg-desde" type="date" class="form-control form-control-sm" bind:value={filtroDesde} on:change={actualizarFiltros} disabled={cargando} /></div>
   <div class="filter-field filter-field--xs"><label for="seg-hasta">Hasta</label><input id="seg-hasta" type="date" class="form-control form-control-sm" bind:value={filtroHasta} on:change={actualizarFiltros} disabled={cargando} /></div>
   <div class="filter-bar__end"><button class="btn btn-quiet btn-sm" type="button" on:click={limpiarFiltros} disabled={cargando}><Icon name="filter" size={14} /> Limpiar</button></div>

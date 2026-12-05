@@ -1,4 +1,5 @@
 <script>
+ import { estaDentro, estadoVisita } from '#lib/estadoVisita.js';
  let cargandoEdicion = false;
  let falloEdicion = '';
  let revisionEdicion = 0;
@@ -23,6 +24,11 @@
  let fechaSalida = '';
  let estado = true;
  let idVehiculo = '';
+ let idVehiculoOriginal = null;
+ let tieneHistorial = false;
+ $: vehiculosSeleccionables = vehiculos.filter((vehiculo) =>
+  vehiculo.id_vehiculo === idVehiculoOriginal || (!tieneHistorial && vehiculo.estado !== false)
+ );
  let ultimaActualizacion = '';
  let visitasVisibles = 0;
  let busqueda = '';
@@ -32,7 +38,7 @@
  let tablaVisitas;
  let desmontado = false;
 
- $: visitasDentro = visitas.filter((visita) => !visita.fecha_salida).length;
+ $: visitasDentro = visitas.filter((visita) => estaDentro(visita)).length;
  $: duraciones = visitas.map(duracionMinutos).filter((minutos) => minutos !== null);
  $: promedio = duraciones.length ? (duraciones.reduce((suma, minutos) => suma + minutos, 0) / duraciones.length).toFixed(1) + ' min' : '—';
 
@@ -101,7 +107,11 @@
       { title: 'Placa', data: null, render: (_, tipo, visita) => { const placa = textoSeguro.display(vehiculos.find((vehiculo) => vehiculo.id_vehiculo === visita.id_vehiculo)?.placa || 'Sin placa'); return tipo === 'display' ? '<span class="placa-etiqueta">' + placa + '</span>' : placa; } },
       { title: 'Entrada', data: 'fecha_entrada', className: 'nowrap', render: fechaColumna },
       { title: 'Salida', data: 'fecha_salida', defaultContent: '', className: 'nowrap', render: fechaColumna },
-      { title: 'Estado', data: 'estado', render: (valor, tipo) => tipo === 'display' ? '<span class="pill pill--' + (valor ? 'ok' : 'neutral') + '">' + (valor ? 'Activa' : 'Inactiva') + '</span>' : valor ? 'Activa' : 'Inactiva' },
+      { title: 'Estado', data: null, render: (_, tipo, visita) => {
+       const estado = estadoVisita(visita);
+       const tono = estado === 'En curso' ? 'ok' : 'neutral';
+       return tipo === 'display' ? '<span class="pill pill--' + tono + '">' + estado + '</span>' : estado;
+      } },
       { title: 'Duración (min)', data: null, className: 'num', render: (_, tipo, visita) => { const minutos = duracionMinutos(visita); return minutos === null ? (tipo === 'display' ? '—' : '') : Number(minutos.toFixed(1)); } },
       { title: 'Acciones', data: 'id_visita', orderable: false, searchable: false, className: 'nowrap', render: (id) => {
        if (!Number.isInteger(id)) return '';
@@ -148,6 +158,8 @@
   fechaSalida = '';
   estado = true;
   idVehiculo = '';
+  idVehiculoOriginal = null;
+  tieneHistorial = false;
   mostrarFormulario = false;
  }
 
@@ -174,6 +186,8 @@
    fechaSalida = fechaLocal(visita.fecha_salida);
    estado = visita.estado;
    idVehiculo = visita.id_vehiculo;
+   idVehiculoOriginal = visita.id_vehiculo;
+   tieneHistorial = visita.tiene_historial === true;
    
   
   } catch {
@@ -192,7 +206,7 @@
   try {
    const datos = {
     fecha_entrada: new Date(fechaEntrada).toISOString(),
-    fecha_salida: new Date(fechaSalida).toISOString(),
+    fecha_salida: fechaSalida ? new Date(fechaSalida).toISOString() : null,
     estado,
     id_vehiculo: Number(idVehiculo)
    };
@@ -240,7 +254,7 @@
 {#if preparando}<p role="status">Consultando la visita...</p>{/if}
 
 <div class="row g-3 mb-3">
- {#each [ ['Visitas en la búsqueda', visitasVisibles], ['Dentro del área', visitasDentro], ['Permanencia promedio', promedio], ['Última actualización', ultimaActualizacion || '—'] ] as indicador (indicador[0])}
+ {#each [ ['Visitas en la búsqueda', visitasVisibles], ['Dentro del área', visitasDentro], ['Duración promedio de visitas con salida', promedio], ['Última actualización', ultimaActualizacion || '—'] ] as indicador (indicador[0])}
   <div class="col-6 col-lg-3"><div class="panel p-3 h-100"><div class="eyebrow-plain">{indicador[0]}</div><div class="stat-card__value mt-1">{cargando || errorCarga ? '—' : indicador[1]}</div></div></div>
  {/each}
 </div>
@@ -255,9 +269,21 @@
  
    <fieldset disabled={guardando || preparando || cargando}>
     <div class="row g-3">
-     <div class="col-md-4"><label class="form-label" for="vis-vehiculo">Vehículo</label><select id="vis-vehiculo" class="form-select" bind:value={idVehiculo} required data-campo-api="id_vehiculo"><option value="">Seleccione un vehículo</option>{#if idVehiculo && !vehiculos.some((vehiculo) => vehiculo.id_vehiculo === Number(idVehiculo))}<option value={idVehiculo}>Vehículo {idVehiculo}</option>{/if}{#each vehiculos as vehiculo (vehiculo.id_vehiculo)}<option value={vehiculo.id_vehiculo}>{vehiculo.placa} · {vehiculo.id_vehiculo}</option>{/each}</select></div>
+     <div class="col-md-4">
+      <label class="form-label" for="vis-vehiculo">Vehículo</label>
+      <select id="vis-vehiculo" class="form-select" bind:value={idVehiculo} required disabled={tieneHistorial} data-campo-api="id_vehiculo">
+       <option value="">Seleccione un vehículo</option>
+       {#if idVehiculoOriginal && !vehiculosSeleccionables.some((vehiculo) => vehiculo.id_vehiculo === idVehiculoOriginal)}
+        <option value={idVehiculoOriginal}>Vehículo {idVehiculoOriginal}</option>
+       {/if}
+       {#each vehiculosSeleccionables as vehiculo (vehiculo.id_vehiculo)}
+        <option value={vehiculo.id_vehiculo}>{vehiculo.placa} · {vehiculo.id_vehiculo}{vehiculo.estado === false ? ' (inactivo)' : ''}</option>
+       {/each}
+      </select>
+      {#if tieneHistorial}<small class="text-faint">El vehículo está vinculado al historial de esta visita.</small>{/if}
+     </div>
      <div class="col-md-4"><label class="form-label" for="vis-entrada">Fecha de entrada</label><input id="vis-entrada" class="form-control" type="datetime-local" step="any" bind:value={fechaEntrada} required data-campo-api="fecha_entrada" /></div>
-     <div class="col-md-4"><label class="form-label" for="vis-salida">Fecha de salida</label><input id="vis-salida" class="form-control" type="datetime-local" step="any" bind:value={fechaSalida} required data-campo-api="fecha_salida" /><small class="text-faint">La fecha de salida es obligatoria.</small></div>
+     <div class="col-md-4"><label class="form-label" for="vis-salida">Fecha de salida (opcional)</label><input id="vis-salida" class="form-control" type="datetime-local" step="any" min={fechaEntrada || undefined} bind:value={fechaSalida} data-campo-api="fecha_salida" /></div>
      <div class="col-12"><div class="form-check"><input id="vis-activa" class="form-check-input" type="checkbox" bind:checked={estado} data-campo-api="estado" /><label for="vis-activa" class="form-check-label">Visita activa</label></div></div>
      <div class="col-12 d-flex gap-2"><button class="btn btn-accent" type="submit">{guardando ? 'Guardando...' : 'Guardar visita'}</button><button class="btn btn-quiet" type="button" on:click={limpiarFormulario}>Cancelar</button></div>
     </div>
