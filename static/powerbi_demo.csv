@@ -1,0 +1,34 @@
+﻿fecha,hora,zona,tipo_registro,categoria,valor,ocupacion_pct,capacidad_maxima,confianza_media
+2026-11-17,8,[DEMO] Parqueadero sur,evento,placa_verificada,1,,,0.9020
+2026-11-17,8,[DEMO] Parqueadero sur,movimiento,Entrada,1,,,
+2026-11-17,8,[DEMO] Parqueadero sur,visita_abierta,Visita abierta,1,,,
+2026-11-17,19,[DEMO] Parqueadero sur,alerta,En proceso,1,,,
+2026-11-29,14,[DEMO] Parqueadero sur,evento,ingreso_detectado,1,,,0.9180
+2026-11-29,14,[DEMO] Parqueadero sur,movimiento,Entrada,1,,,
+2026-11-29,15,[DEMO] Parqueadero sur,movimiento,Salida,1,,,
+2026-11-29,19,[DEMO] Parqueadero sur,alerta,Resuelta,1,,,
+2026-11-30,12,[DEMO] Acceso principal,ocupacion,Ocupación promedio,3.00,0.1000,30,
+2026-11-30,12,[DEMO] Parqueadero norte,ocupacion,Ocupación promedio,5.00,0.2500,20,
+2026-11-30,12,[DEMO] Parqueadero sur,ocupacion,Ocupación promedio,1.00,0.0833,12,
+2026-12-04,11,[DEMO] Parqueadero norte,evento,ingreso_detectado,1,,,0.9870
+2026-12-04,11,[DEMO] Parqueadero norte,movimiento,Entrada,1,,,
+2026-12-04,13,[DEMO] Parqueadero norte,movimiento,Salida,1,,,
+2026-12-06,9,[DEMO] Acceso principal,evento,ingreso_detectado,1,,,0.9630
+2026-12-06,9,[DEMO] Acceso principal,evento,placa_verificada,1,,,0.9560
+2026-12-06,9,[DEMO] Acceso principal,movimiento,Entrada,1,,,
+2026-12-06,10,[DEMO] Acceso principal,movimiento,Salida,1,,,
+2026-12-06,12,[DEMO] Acceso principal,ocupacion,Ocupación promedio,7.00,0.2333,30,
+2026-12-06,12,[DEMO] Parqueadero norte,ocupacion,Ocupación promedio,12.00,0.6000,20,
+2026-12-06,12,[DEMO] Parqueadero sur,ocupacion,Ocupación promedio,4.00,0.3333,12,
+2026-12-07,15,[DEMO] Parqueadero norte,evento,ingreso_detectado,1,,,0.9860
+2026-12-07,15,[DEMO] Parqueadero norte,movimiento,Entrada,1,,,
+2026-12-07,16,[DEMO] Parqueadero norte,evento,salida_detectada,1,,,0.9820
+2026-12-07,16,[DEMO] Parqueadero norte,movimiento,Salida,1,,,
+2026-12-07,18,[DEMO] Acceso principal,evento,ingreso_detectado,1,,,0.9910
+2026-12-07,18,[DEMO] Acceso principal,movimiento,Entrada,1,,,
+2026-12-07,18,[DEMO] Acceso principal,visita_abierta,Visita abierta,1,,,
+2026-12-07,19,[DEMO] Acceso principal,evento,placa_verificada,1,,,0.9780
+2026-12-07,19,[DEMO] Acceso principal,ocupacion,Ocupación promedio,9.00,0.3000,30,
+2026-12-07,19,[DEMO] Parqueadero norte,alerta,Pendiente,1,,,
+2026-12-07,19,[DEMO] Parqueadero norte,ocupacion,Ocupación promedio,16.00,0.8000,20,
+2026-12-07,19,[DEMO] Parqueadero sur,ocupacion,Ocupación promedio,6.00,0.5000,12,
